@@ -6,6 +6,17 @@ follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `integrations/tk-status.py` no longer displays duplicate quota buckets when
+  hosts like Antigravity CLI report both `gemini-*` and `3p-*` windows: only the
+  buckets matching the active model provider (Gemini vs third-party) are kept.
+
+### Added
+
+- `integrations/tk-status.py` renders compact 8-block visual gauges (`█`/`░`,
+  falling back to `#`/`-` in ASCII mode) ahead of quota and context percentages.
+
 ## [1.1.0] - 2026-09-28
 
 ### Changed

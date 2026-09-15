@@ -12,7 +12,7 @@ traceback is worse than no status line.
 Multiline by default, which is the view intended for an agent status area:
 
 ```
-Gemini 3.8 Flash │ 5h 72% (reset 3h24m) │ W 92% │ ctx 11% │ 2/5
+Gemini 3.8 Flash │ 5h ██████░░ 72% (reset 3h24m) │ W ███████░ 92% │ ctx █░░░░░░░ 11% │ 2/5
 ✔ 1 Define the trial experience  2m30s
 ✔ 2 Build the signup flow  6m12s
 ▸ 3 Check the empty state  43s
@@ -28,11 +28,13 @@ powerlevel10k:
 ```
 
 The header carries what the host's own status line was showing, read from the
-session JSON on stdin (`--stdin-json`): model
-name, quota buckets, context window, then the task counter. Adopting tk
-should not cost you the quota reading you steer the session by. A host that
-sends no quota gets no quota segment, and the header disappears entirely
-when there is no session JSON at all.
+session JSON on stdin (`--stdin-json`): model name, quota buckets with block
+gauges, context window, then the task counter. Adopting tk should not cost you
+the quota reading you steer the session by. Only the provider actually in use
+(deduced from the model name) is shown: a Gemini model selects `gemini-5h` and
+`gemini-weekly`, while third-party models select `3p-*`, avoiding side-by-side
+duplicate buckets. A host that sends no quota gets no quota segment, and the
+header disappears entirely when there is no session JSON at all.
 
 Durations come from the store: how long the running task has been running,
 and how long each finished one took. A list written by an older `tk` carries
@@ -76,10 +78,12 @@ color works.
 
 Quota percentages are what is **left**, and they are colored on that scale:
 green above 50%, yellow under 25%, bold red under 10%, with the time before
-the bucket refills. The context percentage is what is **used**.
+the bucket refills. The context percentage is what is **used**. Each shows a
+compact 8-block gauge (`█`/`░`) ahead of the percentage.
 
-Set `TK_STATUS_ASCII=1` to force the `o`/`>`/`x` marks; otherwise the script
-uses them when stdout reports a non-UTF-8 encoding.
+Set `TK_STATUS_ASCII=1` to force ASCII marks (`o`/`>`/`x`) and bar characters
+(`-`/`#`); otherwise the script uses them when stdout reports a non-UTF-8
+encoding.
 
 ## Wiring it up
 
@@ -163,9 +167,10 @@ By default the function looks for the engine at `~/.local/bin/tk-status.py`
 
 `python3 tk-status.py --selftest` runs the built-in assertions: compact output
 remains stable, the store's new `elapsed_seconds` and `agent` fields are additive, both quota
-buckets and the context window reach the header, each color threshold fires,
-the window past 8 tasks folds the right counts, and malformed tasks are ignored
-instead of causing a traceback.
+buckets (filtered by model provider) and the context window reach the header with
+block gauges, each color threshold fires, four-bucket payloads keep only the active
+provider's pair, the window past 8 tasks folds the right counts, and malformed tasks
+are ignored instead of causing a traceback.
 
 Beyond that, every render above is a real run against a populated store. The
 failure paths were run too — absent store, unknown directory, corrupt
