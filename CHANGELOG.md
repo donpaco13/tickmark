@@ -12,6 +12,15 @@ follow [SemVer](https://semver.org/).
   hosts like Antigravity CLI report both `gemini-*` and `3p-*` windows: only the
   buckets matching the active model provider (Gemini vs third-party) are kept.
 
+### Changed
+
+- `integrations/tk-status.py` header: the weekly quota segment (`W`) now
+  shows what has been **consumed** instead of what remains, so it fills as
+  you spend the week's budget; its color thresholds flip to match (red past
+  90% consumed). The 5h segment is unchanged — still remaining. The context
+  segment (`ctx`) now sits before the 5h bucket instead of after the quotas.
+  New order: model, ctx, 5h, W, task counter.
+
 ### Added
 
 - `integrations/tk-status.py` renders compact 8-block visual gauges (`█`/`░`,

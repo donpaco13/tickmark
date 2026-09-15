@@ -81,9 +81,14 @@ TASK_COLOR = {"todo": DIM, "doing": YELLOW, "done": GREEN}
 # window and the weekly one gate the session. Filtered to the provider
 # actually running (deduced from model name), so the bar never shows two 5h
 # and two weekly buckets side by side.
+# The 5h bucket is shown as remaining (how much room is left before it gates
+# you); the weekly one as consumed (how much of the week's budget is spent),
+# per François: the 5h is about "can I still work right now", the weekly is
+# about "how much have I burned this week" - two different questions, two
+# opposite senses on the bar.
 QUOTA_WINDOWS = [
-    ("5h", ("gemini-5h", "3p-5h")),
-    ("W", ("gemini-weekly", "3p-weekly")),
+    ("5h", ("gemini-5h", "3p-5h"), "remaining"),
+    ("W", ("gemini-weekly", "3p-weekly"), "consumed"),
 ]
 
 BAR_WIDTH = 8
@@ -294,6 +299,20 @@ def quota_color(remaining_pct):
     return ""
 
 
+def quota_color_consumed(consumed_pct):
+    """Mirror of quota_color for a bucket shown as consumed: high usage is
+    the alarming state here, so the thresholds flip instead of reusing
+    quota_color on 100 - pct.
+    """
+    if consumed_pct > 90:
+        return RED
+    if consumed_pct > 75:
+        return YELLOW
+    if consumed_pct < 50:
+        return GREEN
+    return ""
+
+
 def model_name(session):
     model = session.get("model")
     if not isinstance(model, dict):
@@ -335,7 +354,7 @@ def quota_segments(session, color, ascii_only=None):
         ascii_only = use_ascii()
     provider = model_provider(session)
     out = []
-    for label, (gemini_key, p3_key) in QUOTA_WINDOWS:
+    for label, (gemini_key, p3_key), mode in QUOTA_WINDOWS:
         if provider == "gemini":
             candidates = (gemini_key,)
         elif provider == "3p":
@@ -352,12 +371,18 @@ def quota_segments(session, color, ascii_only=None):
             continue
         fraction = number(bucket.get("remaining_fraction"))
         remaining = max(0, min(100, int(round(fraction * 100))))
-        bar = progress_bar(remaining, ascii_only=ascii_only)
-        text = "%s %s %d%%" % (label, bar, remaining)
+        if mode == "consumed":
+            pct = 100 - remaining
+            segment_color = quota_color_consumed(pct)
+        else:
+            pct = remaining
+            segment_color = quota_color(pct)
+        bar = progress_bar(pct, ascii_only=ascii_only)
+        text = "%s %s %d%%" % (label, bar, pct)
         left = reset_in(bucket.get("reset_in_seconds"))
         if left:
             text += " (reset %s)" % left
-        out.append(paint(text, quota_color(remaining), color))
+        out.append(paint(text, segment_color, color))
     return out
 
 
@@ -389,10 +414,10 @@ def session_segments(session, color, ascii_only=None):
     name = model_name(session)
     if name:
         out.append(name)
-    out.extend(quota_segments(session, color, ascii_only=ascii_only))
     ctx = context_segment(session, ascii_only=ascii_only)
     if ctx:
         out.append(ctx)
+    out.extend(quota_segments(session, color, ascii_only=ascii_only))
     return out
 
 
@@ -566,7 +591,8 @@ def selftest():
     out = render(rich, multiline=True, now=t0).split("\n")
     assert out == ["1/2", "x 1 lire  2m30s", "> 2 [Scanner] ecrire  43s"], out
 
-    # Session JSON: model, both quota buckets and context reach the line.
+    # Session JSON: model, context and both quota buckets reach the line, in
+    # that order - context sits left of the 5h bucket, ahead of the quotas.
     session = {"model": {"display_name": "Gemini 3.8 Flash"},
                "quota": {"gemini-5h": {"remaining_fraction": 0.72,
                                        "reset_in_seconds": 12240},
@@ -574,8 +600,11 @@ def selftest():
                "context_window": {"total_input_tokens": 21600,
                                   "context_window_size": 200000}}
     line = render(plain, session, now=t0)
-    assert line == ("Gemini 3.8 Flash | 5h ######-- 72% (reset 3h24m) | W #######- 92% | ctx #------- 11%"
+    assert line == ("Gemini 3.8 Flash | ctx #------- 11% | 5h ######-- 72% (reset 3h24m) | W #------- 8%"
                     " | 1/2 > patcher le handler 2m14s"), line
+    segs = session_segments(session, color=False)
+    assert segs[0] == "Gemini 3.8 Flash" and segs[1].startswith("ctx ") \
+        and segs[2].startswith("5h "), segs
 
     # Quota thresholds pick their color, and only when color is on.
     assert quota_color(72) == GREEN and quota_color(20) == YELLOW
@@ -584,6 +613,14 @@ def selftest():
                          color=True, now=t0)
     assert "\033" not in render(plain, {"quota": {"3p-5h": {"remaining_fraction": 0.05}}},
                                 now=t0)
+
+    # Weekly bucket shows consumed (the complement of remaining_fraction),
+    # with the thresholds flipped: high usage is what goes red.
+    assert quota_color_consumed(92) == RED and quota_color_consumed(80) == YELLOW
+    assert quota_color_consumed(30) == GREEN and quota_color_consumed(60) == ""
+    w_only = quota_segments({"quota": {"gemini-weekly": {"remaining_fraction": 0.77}}},
+                            color=False, ascii_only=True)
+    assert w_only == ["W ##------ 23%"], w_only
 
     # Four buckets sent by host: only the provider's pair is kept (Gemini -> gemini-*, Claude -> 3p-*).
     four_buckets = {
@@ -595,16 +632,17 @@ def selftest():
     s_gemini = {"model": {"display_name": "Gemini 3.7 Flash (High)"}, "quota": four_buckets}
     q_gem = quota_segments(s_gemini, color=False, ascii_only=True)
     assert len(q_gem) == 2, q_gem
-    assert q_gem == ["5h #------- 16%", "W ######-- 77%"], q_gem
+    assert q_gem == ["5h #------- 16%", "W ##------ 23%"], q_gem
 
     s_3p = {"model": {"display_name": "Claude 3.7 Sonnet"}, "quota": four_buckets}
     q_3p = quota_segments(s_3p, color=False, ascii_only=True)
     assert len(q_3p) == 2, q_3p
-    assert q_3p == ["5h ######## 100%", "W ######## 100%"], q_3p
+    assert q_3p == ["5h ######## 100%", "W -------- 0%"], q_3p
 
-    # UTF-8 block gauge appears when ascii_only is False.
+    # UTF-8 block gauge appears when ascii_only is False. 5h still reads
+    # remaining, W reads consumed - two opposite senses side by side.
     q_utf8 = quota_segments(s_gemini, color=False, ascii_only=False)
-    assert q_utf8 == ["5h █░░░░░░░ 16%", "W ██████░░ 77%"], q_utf8
+    assert q_utf8 == ["5h █░░░░░░░ 16%", "W ██░░░░░░ 23%"], q_utf8
     ctx_utf8 = context_segment({"context_window": {"used_percentage": 11}}, ascii_only=False)
     assert ctx_utf8 == "ctx █░░░░░░░ 11%", ctx_utf8
 
