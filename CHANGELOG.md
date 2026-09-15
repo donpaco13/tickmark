@@ -14,12 +14,12 @@ follow [SemVer](https://semver.org/).
 
 ### Changed
 
-- `integrations/tk-status.py` header: the weekly quota segment (`W`) now
-  shows what has been **consumed** instead of what remains, so it fills as
-  you spend the week's budget; its color thresholds flip to match (red past
-  90% consumed). The 5h segment is unchanged — still remaining. The context
-  segment (`ctx`) now sits before the 5h bucket instead of after the quotas.
-  New order: model, ctx, 5h, W, task counter.
+- `integrations/tk-status.py` header: **both** quota segments (`5h` and `W`)
+  now show what has been **consumed** instead of what remains, so each bar
+  fills as you spend; their color thresholds flip to match (red past 90%
+  consumed). Two windows side by side have to read the same way round. The
+  context segment (`ctx`) now sits before the 5h bucket instead of after the
+  quotas. New order: model, ctx, 5h, W, task counter.
 
 ### Added
 
