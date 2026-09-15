@@ -660,6 +660,10 @@ def selftest():
 
 
 if __name__ == "__main__":
+    # --selftest runs OUTSIDE the catch-all below. That guard exists so a
+    # status line never paints a traceback over someone's prompt; applied to
+    # the selftest it swallowed the AssertionErrors too, and a broken build
+    # exited 0 with no output. A test that cannot fail is not a test.
     if "--selftest" in sys.argv[1:]:
         sys.exit(selftest())
     try:
@@ -670,8 +674,6 @@ if __name__ == "__main__":
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, OSError, ValueError):
             pass
-        if "--selftest" in sys.argv:
-            sys.exit(main())
         sys.exit(main())
     except Exception:
         sys.exit(0)
