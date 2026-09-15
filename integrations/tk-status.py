@@ -81,13 +81,11 @@ TASK_COLOR = {"todo": DIM, "doing": YELLOW, "done": GREEN}
 # window and the weekly one gate the session. Filtered to the provider
 # actually running (deduced from model name), so the bar never shows two 5h
 # and two weekly buckets side by side.
-# The 5h bucket is shown as remaining (how much room is left before it gates
-# you); the weekly one as consumed (how much of the week's budget is spent),
-# per François: the 5h is about "can I still work right now", the weekly is
-# about "how much have I burned this week" - two different questions, two
-# opposite senses on the bar.
+# Both buckets are shown as consumed: the bar fills as you spend. Two windows
+# side by side have to be read the same way round, otherwise a glance gets the
+# wrong answer half the time.
 QUOTA_WINDOWS = [
-    ("5h", ("gemini-5h", "3p-5h"), "remaining"),
+    ("5h", ("gemini-5h", "3p-5h"), "consumed"),
     ("W", ("gemini-weekly", "3p-weekly"), "consumed"),
 ]
 
@@ -600,7 +598,7 @@ def selftest():
                "context_window": {"total_input_tokens": 21600,
                                   "context_window_size": 200000}}
     line = render(plain, session, now=t0)
-    assert line == ("Gemini 3.8 Flash | ctx #------- 11% | 5h ######-- 72% (reset 3h24m) | W #------- 8%"
+    assert line == ("Gemini 3.8 Flash | ctx #------- 11% | 5h ##------ 28% (reset 3h24m) | W #------- 8%"
                     " | 1/2 > patcher le handler 2m14s"), line
     segs = session_segments(session, color=False)
     assert segs[0] == "Gemini 3.8 Flash" and segs[1].startswith("ctx ") \
@@ -632,17 +630,17 @@ def selftest():
     s_gemini = {"model": {"display_name": "Gemini 3.7 Flash (High)"}, "quota": four_buckets}
     q_gem = quota_segments(s_gemini, color=False, ascii_only=True)
     assert len(q_gem) == 2, q_gem
-    assert q_gem == ["5h #------- 16%", "W ##------ 23%"], q_gem
+    assert q_gem == ["5h #######- 84%", "W ##------ 23%"], q_gem
 
     s_3p = {"model": {"display_name": "Claude 3.7 Sonnet"}, "quota": four_buckets}
     q_3p = quota_segments(s_3p, color=False, ascii_only=True)
     assert len(q_3p) == 2, q_3p
-    assert q_3p == ["5h ######## 100%", "W -------- 0%"], q_3p
+    assert q_3p == ["5h -------- 0%", "W -------- 0%"], q_3p
 
-    # UTF-8 block gauge appears when ascii_only is False. 5h still reads
-    # remaining, W reads consumed - two opposite senses side by side.
+    # UTF-8 block gauge appears when ascii_only is False. Both windows read
+    # consumed, so both bars fill the same way round.
     q_utf8 = quota_segments(s_gemini, color=False, ascii_only=False)
-    assert q_utf8 == ["5h █░░░░░░░ 16%", "W ██░░░░░░ 23%"], q_utf8
+    assert q_utf8 == ["5h ███████░ 84%", "W ██░░░░░░ 23%"], q_utf8
     ctx_utf8 = context_segment({"context_window": {"used_percentage": 11}}, ascii_only=False)
     assert ctx_utf8 == "ctx █░░░░░░░ 11%", ctx_utf8
 

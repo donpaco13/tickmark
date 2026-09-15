@@ -37,12 +37,12 @@ side-by-side duplicate buckets. A host that sends no quota gets no quota
 segment, and the header disappears entirely when there is no session JSON at
 all.
 
-**The two quota buckets read in opposite senses.** `5h` shows what is left
-before that window gates you — it empties as you spend it, and goes red as
-it runs low. `W` (weekly) shows the inverse: what you have already consumed
-this week — it fills up as you spend it, and goes red as usage climbs past
-90%. Two opposite meanings side by side on purpose: the 5h number answers
-"can I keep working right now", the weekly one answers "how much of the
+**Both quota buckets read the same way: consumed.** `5h` and `W` (weekly)
+each show what you have already spent in that window — the bar fills as you
+spend, and goes red as usage climbs past 90%. Two windows side by side have
+to be read the same way round, otherwise a glance gets the wrong answer half
+the time. The context percentage follows the same sense: what is used. The
+5h number answers "how much of this window is gone", the weekly one "how much of the
 week have I burned".
 
 Durations come from the store: how long the running task has been running,
@@ -85,13 +85,10 @@ deliberately not the test: a status line command is a child process whose
 output the host captures and repaints, so `isatty()` is false exactly where
 color works.
 
-The `5h` percentage is what is **left**, colored on that scale: green above
-50%, yellow under 25%, bold red under 10%. The `W` (weekly) percentage is
-what is **consumed**, colored on the inverse scale: green under 50%, yellow
-over 75%, bold red over 90% — same three-tier logic, opposite direction,
-because a nearly-full weekly bucket is the alarming state while a nearly-empty
-5h one is. Both carry the time before the bucket refills when the host sends
-it. The context percentage is what is **used**, same as the weekly bucket.
+Both quota percentages are what has been **consumed**: green under 50%,
+yellow over 75%, bold red over 90%. A nearly-full bucket is the alarming
+state, in either window. Both carry the time before the bucket refills when
+the host sends it. The context percentage is what is **used**, same sense.
 Each shows a compact 8-block gauge (`█`/`░`) ahead of the percentage.
 
 Set `TK_STATUS_ASCII=1` to force ASCII marks (`o`/`>`/`x`) and bar characters
@@ -181,8 +178,8 @@ By default the function looks for the engine at `~/.local/bin/tk-status.py`
 `python3 tk-status.py --selftest` runs the built-in assertions: compact output
 remains stable, the store's new `elapsed_seconds` and `agent` fields are additive, both quota
 buckets (filtered by model provider) and the context window reach the header with
-block gauges in `ctx, 5h, W` order, each color threshold fires on both the 5h
-remaining scale and the weekly consumed scale, four-bucket payloads keep only the
+block gauges in `ctx, 5h, W` order, each color threshold fires on
+the consumed scale in both windows, four-bucket payloads keep only the
 active provider's pair, the window past 8 tasks folds the right counts, and
 malformed tasks are ignored instead of causing a traceback.
 
