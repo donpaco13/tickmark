@@ -77,13 +77,19 @@ RED = "\033[1;31m"
 RESET = "\033[0m"
 TASK_COLOR = {"todo": DIM, "doing": YELLOW, "done": GREEN}
 
-# Antigravity CLI names its quota buckets by provider; the 5h window and the
-# weekly one are the two that gate the session. A host that sends neither
-# simply gets no quota segment.
-QUOTA_BUCKETS = [
-    ("gemini-5h", "5h"), ("3p-5h", "5h"),
-    ("gemini-weekly", "W"), ("3p-weekly", "W"),
+# Antigravity CLI names its quota buckets by provider (gemini vs 3p); the 5h
+# window and the weekly one gate the session. Filtered to the provider
+# actually running (deduced from model name), so the bar never shows two 5h
+# and two weekly buckets side by side.
+QUOTA_WINDOWS = [
+    ("5h", ("gemini-5h", "3p-5h")),
+    ("W", ("gemini-weekly", "3p-weekly")),
 ]
+
+BAR_WIDTH = 8
+BAR_ASCII = {"full": "#", "empty": "-"}
+BAR_UTF8 = {"full": "█", "empty": "░"}
+
 
 
 def parse_args(argv):
@@ -299,20 +305,55 @@ def model_name(session):
     return ""
 
 
-def quota_segments(session, color):
+def model_provider(session):
+    """Deduced from model name: "gemini" vs "3p" (third-party).
+    None when the host sent no usable model name.
+    """
+    model = session.get("model")
+    if not isinstance(model, dict):
+        return None
+    for key in ("display_name", "id"):
+        name = model.get(key)
+        if isinstance(name, str) and name.strip():
+            return "gemini" if "gemini" in name.lower() else "3p"
+    return None
+
+
+def progress_bar(pct, width=BAR_WIDTH, ascii_only=False):
+    pct = max(0, min(100, pct))
+    filled = int(round(pct * width / 100.0))
+    filled = max(0, min(width, filled))
+    chars = BAR_ASCII if ascii_only else BAR_UTF8
+    return chars["full"] * filled + chars["empty"] * (width - filled)
+
+
+def quota_segments(session, color, ascii_only=None):
     quota = session.get("quota")
     if not isinstance(quota, dict):
         return []
+    if ascii_only is None:
+        ascii_only = use_ascii()
+    provider = model_provider(session)
     out = []
-    for key, label in QUOTA_BUCKETS:
-        bucket = quota.get(key)
-        if not isinstance(bucket, dict):
+    for label, (gemini_key, p3_key) in QUOTA_WINDOWS:
+        if provider == "gemini":
+            candidates = (gemini_key,)
+        elif provider == "3p":
+            candidates = (p3_key,)
+        else:
+            candidates = (gemini_key, p3_key)
+        bucket = None
+        for key in candidates:
+            cand = quota.get(key)
+            if isinstance(cand, dict) and number(cand.get("remaining_fraction")) is not None:
+                bucket = cand
+                break
+        if not bucket:
             continue
         fraction = number(bucket.get("remaining_fraction"))
-        if fraction is None:
-            continue
         remaining = max(0, min(100, int(round(fraction * 100))))
-        text = "%s %d%%" % (label, remaining)
+        bar = progress_bar(remaining, ascii_only=ascii_only)
+        text = "%s %s %d%%" % (label, bar, remaining)
         left = reset_in(bucket.get("reset_in_seconds"))
         if left:
             text += " (reset %s)" % left
@@ -320,10 +361,12 @@ def quota_segments(session, color):
     return out
 
 
-def context_segment(session):
+def context_segment(session, ascii_only=None):
     ctx = session.get("context_window")
     if not isinstance(ctx, dict):
         return ""
+    if ascii_only is None:
+        ascii_only = use_ascii()
     used = number(ctx.get("total_input_tokens"))
     size = number(ctx.get("context_window_size"))
     if used is not None and size is not None and used > 0 and size > 0:
@@ -333,17 +376,21 @@ def context_segment(session):
         if pct is None:
             return ""
         pct = int(round(pct))
-    return "ctx %d%%" % max(0, min(100, pct))
+    pct = max(0, min(100, pct))
+    bar = progress_bar(pct, ascii_only=ascii_only)
+    return "ctx %s %d%%" % (bar, pct)
 
 
-def session_segments(session, color):
+def session_segments(session, color, ascii_only=None):
     """Everything the host's own bar showed, so adopting tk costs nothing."""
+    if ascii_only is None:
+        ascii_only = use_ascii()
     out = []
     name = model_name(session)
     if name:
         out.append(name)
-    out.extend(quota_segments(session, color))
-    ctx = context_segment(session)
+    out.extend(quota_segments(session, color, ascii_only=ascii_only))
+    ctx = context_segment(session, ascii_only=ascii_only)
     if ctx:
         out.append(ctx)
     return out
@@ -437,7 +484,7 @@ def render(tasks, session=None, multiline=False, color=False, now=None):
     marks = MARK_ASCII if ascii_only else MARK_UTF8
     ellipsis = ELLIPSIS_ASCII if ascii_only else ELLIPSIS_UTF8
     sep = " %s " % (SEP_ASCII if ascii_only else SEP_UTF8)
-    head = session_segments(session, color)
+    head = session_segments(session, color, ascii_only=ascii_only)
     done = sum(1 for t in tasks if task_state(t) == "done")
     counter = "%d/%d" % (done, len(tasks))
     active = active_index(tasks)
@@ -527,7 +574,7 @@ def selftest():
                "context_window": {"total_input_tokens": 21600,
                                   "context_window_size": 200000}}
     line = render(plain, session, now=t0)
-    assert line == ("Gemini 3.8 Flash | 5h 72% (reset 3h24m) | W 92% | ctx 11%"
+    assert line == ("Gemini 3.8 Flash | 5h ######-- 72% (reset 3h24m) | W #######- 92% | ctx #------- 11%"
                     " | 1/2 > patcher le handler 2m14s"), line
 
     # Quota thresholds pick their color, and only when color is on.
@@ -537,6 +584,29 @@ def selftest():
                          color=True, now=t0)
     assert "\033" not in render(plain, {"quota": {"3p-5h": {"remaining_fraction": 0.05}}},
                                 now=t0)
+
+    # Four buckets sent by host: only the provider's pair is kept (Gemini -> gemini-*, Claude -> 3p-*).
+    four_buckets = {
+        "gemini-5h": {"remaining_fraction": 0.16},
+        "3p-5h": {"remaining_fraction": 1.0},
+        "gemini-weekly": {"remaining_fraction": 0.77},
+        "3p-weekly": {"remaining_fraction": 1.0},
+    }
+    s_gemini = {"model": {"display_name": "Gemini 3.7 Flash (High)"}, "quota": four_buckets}
+    q_gem = quota_segments(s_gemini, color=False, ascii_only=True)
+    assert len(q_gem) == 2, q_gem
+    assert q_gem == ["5h #------- 16%", "W ######-- 77%"], q_gem
+
+    s_3p = {"model": {"display_name": "Claude 3.7 Sonnet"}, "quota": four_buckets}
+    q_3p = quota_segments(s_3p, color=False, ascii_only=True)
+    assert len(q_3p) == 2, q_3p
+    assert q_3p == ["5h ######## 100%", "W ######## 100%"], q_3p
+
+    # UTF-8 block gauge appears when ascii_only is False.
+    q_utf8 = quota_segments(s_gemini, color=False, ascii_only=False)
+    assert q_utf8 == ["5h █░░░░░░░ 16%", "W ██████░░ 77%"], q_utf8
+    ctx_utf8 = context_segment({"context_window": {"used_percentage": 11}}, ascii_only=False)
+    assert ctx_utf8 == "ctx █░░░░░░░ 11%", ctx_utf8
 
     # Past 8 tasks the list is windowed and says what it folded away.
     many = [{"t": "t%d" % i, "s": "done"} for i in range(6)]
@@ -564,6 +634,8 @@ if __name__ == "__main__":
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, OSError, ValueError):
             pass
+        if "--selftest" in sys.argv:
+            sys.exit(main())
         sys.exit(main())
     except Exception:
         sys.exit(0)
