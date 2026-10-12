@@ -1189,10 +1189,12 @@ class StatusLineDuration(Base):
         Runs in-process, so it reads the real os.environ directly (unlike
         run_tk's subprocess, there is no env= to pass) -- the ambient
         identity variables must be popped here for the same reason they are
-        stripped in Base.env().
+        stripped in Base.env(). NO_COLOR is pinned because --multiline paints
+        by default and these tests compare plain text; CI sets it globally,
+        a developer shell usually does not.
         """
         out = io.StringIO()
-        with mock.patch.dict(os.environ, clear=False):
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1"}, clear=False):
             for var in self.AMBIENT_IDENTITY_VARS:
                 os.environ.pop(var, None)
             with mock.patch.object(sys, "argv", ["tk-status.py", self.work]), \
