@@ -65,7 +65,7 @@ end:
 ⋯ +4 todo
 ```
 
-A long list stays a fixed nine lines. `[Scanner]` is the `agent` field, shown
+A long list never takes more than nine lines. `[Scanner]` is the `agent` field, shown
 only when the store has one.
 
 ## Flags
