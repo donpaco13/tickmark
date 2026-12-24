@@ -16,8 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ["3.8", "3.10", "3.12", "3.13"]
+        python: ["3.10", "3.12", "3.13"]
         include:
+          # ubuntu-latest (26.04) no longer ships 3.8; 24.04 still does.
+          - os: ubuntu-24.04
+            python: "3.8"
           # tk runs on whatever python the user already has; macOS is the other
           # half of that, and the pty tests exercise a different tty stack.
           - os: macos-latest
