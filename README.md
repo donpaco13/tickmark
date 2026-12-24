@@ -97,7 +97,7 @@ Gemini 3.8 Flash │ ctx █░░░░░░░ 11% │ 5h ██████�
 ○ 5 Prepare release notes
 ```
 
-Past eight tasks it folds to a fixed nine lines: the two before the active task,
+Past eight tasks it folds to nine lines at most: the two before the active task,
 the active one, the three after, and a count of what was folded at each end.
 tmux and a powerlevel10k segment are one line by construction, so they get the
 compact form instead:
