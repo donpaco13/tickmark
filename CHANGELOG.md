@@ -11,6 +11,9 @@ follow [SemVer](https://semver.org/).
 - `integrations/tk-status.py` no longer displays duplicate quota buckets when
   hosts like Antigravity CLI report both `gemini-*` and `3p-*` windows: only the
   buckets matching the active model provider (Gemini vs third-party) are kept.
+  The provider is read from the model's display name and its id.
+- The test suite now runs `tk-status.py --selftest`, which CI never called, and
+  no longer depends on the clock ticking over during the compact-line test.
 
 ### Changed
 

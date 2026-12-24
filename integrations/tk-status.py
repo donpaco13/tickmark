@@ -323,17 +323,18 @@ def model_name(session):
 
 
 def model_provider(session):
-    """Deduced from model name: "gemini" vs "3p" (third-party).
+    """"gemini" vs "3p" (third-party), from the model's display name or id.
+    Both are read: a display name such as "Flash (High)" does not say Gemini.
     None when the host sent no usable model name.
     """
     model = session.get("model")
     if not isinstance(model, dict):
         return None
-    for key in ("display_name", "id"):
-        name = model.get(key)
-        if isinstance(name, str) and name.strip():
-            return "gemini" if "gemini" in name.lower() else "3p"
-    return None
+    names = [model.get(key) for key in ("display_name", "id")]
+    names = [n.lower() for n in names if isinstance(n, str) and n.strip()]
+    if not names:
+        return None
+    return "gemini" if any("gemini" in n for n in names) else "3p"
 
 
 def progress_bar(pct, width=BAR_WIDTH, ascii_only=False):
@@ -636,6 +637,11 @@ def selftest():
     q_3p = quota_segments(s_3p, color=False, ascii_only=True)
     assert len(q_3p) == 2, q_3p
     assert q_3p == ["5h -------- 0%", "W -------- 0%"], q_3p
+
+    # The id counts too when the display name leaves the provider out.
+    s_id = {"model": {"display_name": "Flash (High)", "id": "gemini-3.8-flash"},
+            "quota": four_buckets}
+    assert quota_segments(s_id, color=False, ascii_only=True) == q_gem
 
     # UTF-8 block gauge appears when ascii_only is False. Both windows read
     # consumed, so both bars fill the same way round.

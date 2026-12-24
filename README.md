@@ -89,7 +89,7 @@ list under its existing status information. Tickmark adds a configurable
 segment; it does not replace the host's own task view.
 
 ```
-Gemini 3.8 Flash │ 5h 72% (reset 3h24m) │ W 92% │ ctx 11% │ 2/5
+Gemini 3.8 Flash │ ctx █░░░░░░░ 11% │ 5h ██████░░ 72% (reset 3h24m) │ W █░░░░░░░ 8% │ 2/5
 ✔ 1 Define the trial experience  2m30s
 ✔ 2 Build the signup flow  6m12s
 ▸ 3 [Reviewer] Check the empty state  43s

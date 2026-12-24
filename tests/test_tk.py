@@ -1240,10 +1240,11 @@ class StatusLineDuration(Base):
         self.assertEqual(out.strip(), "0/1\n\u25b8 1 b  8h07m")
 
     def test_compact_flag_keeps_a_one_line_status_segment(self):
-        self.tk.save([{"t": "b", "s": "doing",
-                       "since": int(time.time()) - 134}])
+        self.tk.save([{"t": "b", "s": "doing", "since": BASE - 134}])
         out = io.StringIO()
         with mock.patch.dict(os.environ, clear=False), \
+                mock.patch.object(self.status.time, "time",
+                                  return_value=BASE), \
                 mock.patch.object(sys, "argv",
                                   ["tk-status.py", self.work, "--compact"]), \
                 contextlib.redirect_stdout(out):
@@ -1252,6 +1253,25 @@ class StatusLineDuration(Base):
             code = self.status.main()
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().strip(), "0/1 \u25b8 b 2m14s")
+
+    def selftest_exit(self, source):
+        path = os.path.join(self.work, "tk-status-copy.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(source)
+        return subprocess.run([sys.executable, path, "--selftest"],
+                              stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE).returncode
+
+    def test_the_selftest_runs_here_and_is_able_to_fail(self):
+        # The header rules (provider filter, consumed scale, segment order,
+        # gauges) are only asserted in --selftest, which CI never called.
+        with open(self.status.__file__, encoding="utf-8") as f:
+            source = f.read()
+        self.assertEqual(self.selftest_exit(source), 0)
+        broken = source.replace("def selftest():\n",
+                                "def selftest():\n    assert False\n", 1)
+        self.assertNotEqual(broken, source)
+        self.assertNotEqual(self.selftest_exit(broken), 0)
 
     def test_no_store_is_silence_and_a_zero_exit(self):
         code, out = self.run_status()
